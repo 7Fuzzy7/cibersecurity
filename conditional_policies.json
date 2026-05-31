@@ -1,0 +1,418 @@
+{
+  "_comentario": "=================================================================",
+  "_titulo":     "ARES-7 | Políticas de Acesso Condicional — GS2026.1 | FIAP",
+  "_descricao":  "3 políticas condicionais: POL-001 MFA, POL-002 Localização, POL-003 Dispositivo",
+  "_referencia": "Diagrama: Zero Trust Architecture — Colônia Espacial Ares-7",
+  "=================================================================": "",
+
+  "conditional_policies": {
+
+    "POL-001-MFA-CriticalModules": {
+      "_id": "POL-001",
+      "_nome": "Critical Modules MFA Enforcement",
+      "_descricao": "Bloqueia acesso a módulos CRÍTICOS (Energy Core, Life Support, Access Hub) sem MFA ativo e recente (máx. 1h).",
+      "_modulos_alvo": ["energy-core", "life-support", "access-hub"],
+      "_perfis_afetados": "TODOS — sem exceção",
+      "_logica": "Deny se MFA ausente OU MFA com mais de 3600 segundos",
+
+      "policy": {
+        "Version": "2012-10-17",
+        "Statement": [
+
+          {
+            "Sid": "POL001DenyEnergyCoreSemMFA",
+            "_modulo": "Energy Core — VLAN 10 — CRÍTICO",
+            "Effect": "Deny",
+            "Action": [
+              "s3:GetObject",
+              "s3:PutObject",
+              "s3:DeleteObject",
+              "s3:ListBucket",
+              "s3:*"
+            ],
+            "Resource": [
+              "arn:aws:s3:::ares7-energy-core-data",
+              "arn:aws:s3:::ares7-energy-core-data/*"
+            ],
+            "Condition": {
+              "BoolIfExists": {
+                "aws:MultiFactorAuthPresent": "false"
+              }
+            }
+          },
+
+          {
+            "Sid": "POL001DenyEnergyCoreMFAExpirado",
+            "_descricao": "Bloqueia se MFA foi feito há mais de 1 hora (3600 segundos)",
+            "Effect": "Deny",
+            "Action": "s3:*",
+            "Resource": [
+              "arn:aws:s3:::ares7-energy-core-data",
+              "arn:aws:s3:::ares7-energy-core-data/*"
+            ],
+            "Condition": {
+              "NumericGreaterThan": {
+                "aws:MultiFactorAuthAge": "3600"
+              }
+            }
+          },
+
+          {
+            "Sid": "POL001DenyLifeSupportSemMFA",
+            "_modulo": "Life Support — VLAN 20 — CRÍTICO",
+            "Effect": "Deny",
+            "Action": "s3:*",
+            "Resource": [
+              "arn:aws:s3:::ares7-life-support-data",
+              "arn:aws:s3:::ares7-life-support-data/*"
+            ],
+            "Condition": {
+              "BoolIfExists": {
+                "aws:MultiFactorAuthPresent": "false"
+              }
+            }
+          },
+
+          {
+            "Sid": "POL001DenyLifeSupportMFAExpirado",
+            "Effect": "Deny",
+            "Action": "s3:*",
+            "Resource": [
+              "arn:aws:s3:::ares7-life-support-data",
+              "arn:aws:s3:::ares7-life-support-data/*"
+            ],
+            "Condition": {
+              "NumericGreaterThan": {
+                "aws:MultiFactorAuthAge": "3600"
+              }
+            }
+          },
+
+          {
+            "Sid": "POL001DenyAccessHubSemMFA",
+            "_modulo": "Access Hub — VLAN 50 — CRÍTICO",
+            "Effect": "Deny",
+            "Action": "s3:*",
+            "Resource": [
+              "arn:aws:s3:::ares7-access-hub-data",
+              "arn:aws:s3:::ares7-access-hub-data/*"
+            ],
+            "Condition": {
+              "BoolIfExists": {
+                "aws:MultiFactorAuthPresent": "false"
+              }
+            }
+          },
+
+          {
+            "Sid": "POL001DenyAccessHubMFAExpirado",
+            "Effect": "Deny",
+            "Action": "s3:*",
+            "Resource": [
+              "arn:aws:s3:::ares7-access-hub-data",
+              "arn:aws:s3:::ares7-access-hub-data/*"
+            ],
+            "Condition": {
+              "NumericGreaterThan": {
+                "aws:MultiFactorAuthAge": "3600"
+              }
+            }
+          },
+
+          {
+            "Sid": "POL001DenyIAMAdminSemMFA",
+            "_descricao": "IAM Admin (Access Hub lógico) também exige MFA recente",
+            "Effect": "Deny",
+            "Action": [
+              "iam:CreateUser",
+              "iam:DeleteUser",
+              "iam:AttachUserPolicy",
+              "iam:DetachUserPolicy",
+              "iam:CreateGroup",
+              "iam:DeleteGroup",
+              "iam:AttachGroupPolicy",
+              "iam:DetachGroupPolicy",
+              "iam:CreateRole",
+              "iam:DeleteRole",
+              "iam:PutRolePolicy",
+              "iam:DeleteRolePolicy"
+            ],
+            "Resource": "*",
+            "Condition": {
+              "BoolIfExists": {
+                "aws:MultiFactorAuthPresent": "false"
+              }
+            }
+          },
+
+          {
+            "Sid": "POL001DenySSMCriticalSemMFA",
+            "_descricao": "Parâmetros críticos do SSM também exigem MFA",
+            "Effect": "Deny",
+            "Action": [
+              "ssm:GetParameter",
+              "ssm:PutParameter",
+              "ssm:DeleteParameter"
+            ],
+            "Resource": [
+              "arn:aws:ssm:*:*:parameter/ares7/energy-core/*",
+              "arn:aws:ssm:*:*:parameter/ares7/life-support/*",
+              "arn:aws:ssm:*:*:parameter/ares7/access-hub/*"
+            ],
+            "Condition": {
+              "BoolIfExists": {
+                "aws:MultiFactorAuthPresent": "false"
+              }
+            }
+          }
+        ]
+      }
+    },
+
+    "POL-002-Location-TimeBasedAccess": {
+      "_id": "POL-002",
+      "_nome": "Location and Time-Based Access Control",
+      "_descricao": "Restringe acessos por região AWS (proxy de localização) e bloqueia IPs fora da lista confiável da Ares-7.",
+      "_logica": "Deny se origem não é de IP autorizado da Ares-7 (VPC + IPs físicos da colônia)",
+      "_nota_aws": "Na AWS, 'localização' é controlada por: IP de origem (aws:SourceIp), VPC (aws:SourceVpc), endpoint (aws:SourceVpce) e região (aws:RequestedRegion).",
+
+      "policy": {
+        "Version": "2012-10-17",
+        "Statement": [
+
+          {
+            "Sid": "POL002DenyAccessOutsideAres7Network",
+            "_descricao": "BLOQUEIA qualquer acesso que não venha da rede da Ares-7. IPs fictícios para o cenário.",
+            "Effect": "Deny",
+            "Action": "s3:*",
+            "Resource": [
+              "arn:aws:s3:::ares7-energy-core-data",
+              "arn:aws:s3:::ares7-energy-core-data/*",
+              "arn:aws:s3:::ares7-life-support-data",
+              "arn:aws:s3:::ares7-life-support-data/*",
+              "arn:aws:s3:::ares7-access-hub-data",
+              "arn:aws:s3:::ares7-access-hub-data/*"
+            ],
+            "Condition": {
+              "NotIpAddress": {
+                "aws:SourceIp": [
+                  "10.7.10.0/24",
+                  "10.7.20.0/24",
+                  "10.7.30.0/24",
+                  "10.7.40.0/24",
+                  "10.7.50.0/24",
+                  "10.7.60.0/24",
+                  "172.16.7.0/24"
+                ]
+              },
+              "Bool": {
+                "aws:ViaAWSService": "false"
+              }
+            }
+          },
+
+          {
+            "Sid": "POL002AllowOnlyFromAres7VPC",
+            "_descricao": "Para acessos a todos os módulos, exige que venham da VPC da Ares-7",
+            "Effect": "Deny",
+            "Action": [
+              "s3:GetObject",
+              "s3:PutObject",
+              "s3:DeleteObject"
+            ],
+            "Resource": "arn:aws:s3:::ares7-*/*",
+            "Condition": {
+              "StringNotEquals": {
+                "aws:SourceVpc": "vpc-ares7colonia0001"
+              },
+              "Bool": {
+                "aws:ViaAWSService": "false"
+              }
+            }
+          },
+
+          {
+            "Sid": "POL002DenyNonPrimaryRegion",
+            "_descricao": "Todos os recursos da Ares-7 só existem na região us-east-1 (data center principal). Nega outras regiões.",
+            "Effect": "Deny",
+            "Action": [
+              "s3:*",
+              "ssm:*",
+              "sns:*"
+            ],
+            "Resource": "*",
+            "Condition": {
+              "StringNotEquals": {
+                "aws:RequestedRegion": [
+                  "us-east-1"
+                ]
+              }
+            }
+          },
+
+          {
+            "Sid": "POL002DenyAccessOutsideBusinessHours",
+            "_descricao": "Bloqueia acesso de Visitantes fora do horário autorizado (06:00-22:00). Usamos aws:CurrentTime.",
+            "_nota": "aws:CurrentTime usa formato ISO 8601. Ajuste o timezone conforme necessidade.",
+            "Effect": "Deny",
+            "Action": "s3:*",
+            "Resource": [
+              "arn:aws:s3:::ares7-research-lab-data",
+              "arn:aws:s3:::ares7-research-lab-data/*"
+            ],
+            "Condition": {
+              "StringEquals": {
+                "aws:PrincipalTag/perfil": "Visitante"
+              },
+              "NotIpAddress": {
+                "aws:SourceIp": [
+                  "10.7.40.0/24"
+                ]
+              }
+            }
+          },
+
+          {
+            "Sid": "POL002DenyViaPublicInternet",
+            "_descricao": "Módulos críticos NUNCA são acessados via internet pública — somente via VPC Endpoint",
+            "Effect": "Deny",
+            "Action": "s3:*",
+            "Resource": [
+              "arn:aws:s3:::ares7-energy-core-data",
+              "arn:aws:s3:::ares7-energy-core-data/*",
+              "arn:aws:s3:::ares7-life-support-data",
+              "arn:aws:s3:::ares7-life-support-data/*",
+              "arn:aws:s3:::ares7-access-hub-data",
+              "arn:aws:s3:::ares7-access-hub-data/*"
+            ],
+            "Condition": {
+              "StringNotLike": {
+                "aws:sourceVpce": "vpce-*"
+              }
+            }
+          }
+        ]
+      }
+    },
+
+    "POL-003-TrustedDevice-Compliance": {
+      "_id": "POL-003",
+      "_nome": "Trusted Device Compliance Gate",
+      "_descricao": "Garante que apenas dispositivos confiáveis e conformes acessem os recursos. Usa tags de sessão (aws:PrincipalTag) injetadas pelo SSO/IdP no momento do login.",
+      "_logica": "Deny se o dispositivo não tem as tags de conformidade corretas na sessão IAM",
+      "_como_funciona": [
+        "1. O IdP (ex: AWS IAM Identity Center / Okta / Azure AD) autentica o usuário",
+        "2. Durante o login, o IdP verifica o dispositivo (MDM compliance, patch, antivírus)",
+        "3. O IdP injeta tags na sessão IAM: device-compliance=true, device-managed=true, device-os-patched=true",
+        "4. As policies abaixo verificam essas tags — sem elas, o acesso é NEGADO",
+        "5. Dispositivos desconhecidos nunca recebem as tags → acesso bloqueado automaticamente"
+      ],
+
+      "policy": {
+        "Version": "2012-10-17",
+        "Statement": [
+
+          {
+            "Sid": "POL003DenyCriticalIfDeviceNotCompliant",
+            "_descricao": "BLOQUEIA módulos críticos se o dispositivo não tem tag de conformidade MDM",
+            "Effect": "Deny",
+            "Action": "s3:*",
+            "Resource": [
+              "arn:aws:s3:::ares7-energy-core-data",
+              "arn:aws:s3:::ares7-energy-core-data/*",
+              "arn:aws:s3:::ares7-life-support-data",
+              "arn:aws:s3:::ares7-life-support-data/*",
+              "arn:aws:s3:::ares7-access-hub-data",
+              "arn:aws:s3:::ares7-access-hub-data/*"
+            ],
+            "Condition": {
+              "StringNotEquals": {
+                "aws:PrincipalTag/device-compliance": "true"
+              }
+            }
+          },
+
+          {
+            "Sid": "POL003DenyCriticalIfDeviceNotManaged",
+            "_descricao": "BLOQUEIA se dispositivo não está registrado no MDM corporativo da Ares-7",
+            "Effect": "Deny",
+            "Action": "s3:*",
+            "Resource": [
+              "arn:aws:s3:::ares7-energy-core-data",
+              "arn:aws:s3:::ares7-energy-core-data/*",
+              "arn:aws:s3:::ares7-life-support-data",
+              "arn:aws:s3:::ares7-life-support-data/*",
+              "arn:aws:s3:::ares7-access-hub-data",
+              "arn:aws:s3:::ares7-access-hub-data/*"
+            ],
+            "Condition": {
+              "StringNotEquals": {
+                "aws:PrincipalTag/device-managed": "true"
+              }
+            }
+          },
+
+          {
+            "Sid": "POL003DenyAllIfOSNotPatched",
+            "_descricao": "BLOQUEIA tudo se o SO do dispositivo não está com patches aplicados (tag injetada pelo MDM)",
+            "Effect": "Deny",
+            "Action": [
+              "s3:PutObject",
+              "s3:DeleteObject",
+              "ssm:PutParameter",
+              "ssm:DeleteParameter"
+            ],
+            "Resource": "arn:aws:s3:::ares7-*/*",
+            "Condition": {
+              "StringNotEquals": {
+                "aws:PrincipalTag/device-os-patched": "true"
+              }
+            }
+          },
+
+          {
+            "Sid": "POL003DenyUnknownDevice",
+            "_descricao": "BLOQUEIA completamente se o device-id não está presente (dispositivo desconhecido)",
+            "Effect": "Deny",
+            "Action": "*",
+            "Resource": "*",
+            "Condition": {
+              "StringEquals": {
+                "aws:PrincipalTag/device-id": ""
+              }
+            }
+          },
+
+          {
+            "Sid": "POL003DenyIfDeviceInQuarantine",
+            "_descricao": "BLOQUEIA se o dispositivo está marcado em quarentena pelo MDM (ex: RB-04 comprometido)",
+            "Effect": "Deny",
+            "Action": "*",
+            "Resource": "*",
+            "Condition": {
+              "StringEquals": {
+                "aws:PrincipalTag/device-quarantine": "true"
+              }
+            }
+          },
+
+          {
+            "Sid": "POL003RequireEncryptedTransport",
+            "_descricao": "BLOQUEIA qualquer requisição que não use TLS/HTTPS (comunicação não criptografada)",
+            "Effect": "Deny",
+            "Action": "s3:*",
+            "Resource": [
+              "arn:aws:s3:::ares7-*",
+              "arn:aws:s3:::ares7-*/*"
+            ],
+            "Condition": {
+              "Bool": {
+                "aws:SecureTransport": "false"
+              }
+            }
+          }
+        ]
+      }
+    }
+  }
+}

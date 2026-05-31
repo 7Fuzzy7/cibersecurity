@@ -1,0 +1,385 @@
+{
+  "_comentario": "=================================================================",
+  "_titulo":     "ARES-7 | IAM Roles + Groups + SCP — GS2026.1 | FIAP",
+  "=================================================================": "",
+
+  "iam_groups": {
+    "_descricao": "Grupos IAM — cada grupo representa um perfil da Ares-7. Usuários são adicionados aos grupos.",
+
+    "Ares7-Comandantes": {
+      "GroupName": "Ares7-Comandantes",
+      "Description": "Grupo do Comandante — acesso total com MFA obrigatório",
+      "policies_to_attach": [
+        "arn:aws:iam::ACCOUNT_ID:policy/ARES7-Comandante-FullAccess",
+        "arn:aws:iam::ACCOUNT_ID:policy/ARES7-POL001-MFA-CriticalModules",
+        "arn:aws:iam::ACCOUNT_ID:policy/ARES7-POL002-Location-TimeBasedAccess",
+        "arn:aws:iam::ACCOUNT_ID:policy/ARES7-POL003-TrustedDevice-Compliance"
+      ],
+      "required_tags": {
+        "perfil": "Comandante",
+        "nivel-confianca": "L5"
+      }
+    },
+
+    "Ares7-Engenheiros": {
+      "GroupName": "Ares7-Engenheiros",
+      "Description": "Engenheiros — Energy Core + Life Support acesso total",
+      "policies_to_attach": [
+        "arn:aws:iam::ACCOUNT_ID:policy/ARES7-Engenheiro-ModuleAccess",
+        "arn:aws:iam::ACCOUNT_ID:policy/ARES7-POL001-MFA-CriticalModules",
+        "arn:aws:iam::ACCOUNT_ID:policy/ARES7-POL002-Location-TimeBasedAccess",
+        "arn:aws:iam::ACCOUNT_ID:policy/ARES7-POL003-TrustedDevice-Compliance"
+      ],
+      "required_tags": {
+        "perfil": "Engenheiro",
+        "nivel-confianca": "L4"
+      }
+    },
+
+    "Ares7-Cientistas": {
+      "GroupName": "Ares7-Cientistas",
+      "Description": "Cientistas — Research Lab acesso total, CommLink e Logistics leitura",
+      "policies_to_attach": [
+        "arn:aws:iam::ACCOUNT_ID:policy/ARES7-Cientista-ResearchAccess",
+        "arn:aws:iam::ACCOUNT_ID:policy/ARES7-POL001-MFA-CriticalModules",
+        "arn:aws:iam::ACCOUNT_ID:policy/ARES7-POL002-Location-TimeBasedAccess",
+        "arn:aws:iam::ACCOUNT_ID:policy/ARES7-POL003-TrustedDevice-Compliance"
+      ],
+      "required_tags": {
+        "perfil": "Cientista",
+        "nivel-confianca": "L3"
+      }
+    },
+
+    "Ares7-Visitantes": {
+      "GroupName": "Ares7-Visitantes",
+      "Description": "Visitantes — somente leitura Research Lab público, sessão máx. 8h",
+      "policies_to_attach": [
+        "arn:aws:iam::ACCOUNT_ID:policy/ARES7-Visitante-ReadOnlyRestricted",
+        "arn:aws:iam::ACCOUNT_ID:policy/ARES7-POL001-MFA-CriticalModules",
+        "arn:aws:iam::ACCOUNT_ID:policy/ARES7-POL002-Location-TimeBasedAccess",
+        "arn:aws:iam::ACCOUNT_ID:policy/ARES7-POL003-TrustedDevice-Compliance"
+      ],
+      "required_tags": {
+        "perfil": "Visitante",
+        "nivel-confianca": "L1"
+      }
+    }
+  },
+
+  "iam_roles": {
+    "_descricao": "Roles IAM — usadas por serviços AWS, automações e a role de Visitante (acesso temporário via STS AssumeRole)",
+
+    "Ares7-Role-Comandante": {
+      "RoleName": "Ares7-Role-Comandante",
+      "Description": "Role assumida pelo Comandante via IAM Identity Center (SSO)",
+      "MaxSessionDuration": 14400,
+      "trust_policy": {
+        "Version": "2012-10-17",
+        "Statement": [
+          {
+            "Sid": "TrustIdentityCenter",
+            "Effect": "Allow",
+            "Principal": {
+              "Federated": "arn:aws:iam::ACCOUNT_ID:saml-provider/Ares7-IdP"
+            },
+            "Action": "sts:AssumeRoleWithSAML",
+            "Condition": {
+              "StringEquals": {
+                "SAML:aud": "https://signin.aws.amazon.com/saml"
+              },
+              "Bool": {
+                "aws:MultiFactorAuthPresent": "true"
+              }
+            }
+          }
+        ]
+      },
+      "policies_to_attach": [
+        "arn:aws:iam::ACCOUNT_ID:policy/ARES7-Comandante-FullAccess"
+      ],
+      "session_tags_required": {
+        "perfil": "Comandante",
+        "device-compliance": "true",
+        "device-managed": "true",
+        "device-os-patched": "true"
+      }
+    },
+
+    "Ares7-Role-Engenheiro": {
+      "RoleName": "Ares7-Role-Engenheiro",
+      "Description": "Role assumida por Engenheiros via SSO",
+      "MaxSessionDuration": 14400,
+      "trust_policy": {
+        "Version": "2012-10-17",
+        "Statement": [
+          {
+            "Effect": "Allow",
+            "Principal": {
+              "Federated": "arn:aws:iam::ACCOUNT_ID:saml-provider/Ares7-IdP"
+            },
+            "Action": "sts:AssumeRoleWithSAML",
+            "Condition": {
+              "StringEquals": {
+                "SAML:aud": "https://signin.aws.amazon.com/saml"
+              },
+              "Bool": {
+                "aws:MultiFactorAuthPresent": "true"
+              }
+            }
+          }
+        ]
+      },
+      "policies_to_attach": [
+        "arn:aws:iam::ACCOUNT_ID:policy/ARES7-Engenheiro-ModuleAccess"
+      ],
+      "session_tags_required": {
+        "perfil": "Engenheiro",
+        "device-compliance": "true",
+        "device-managed": "true"
+      }
+    },
+
+    "Ares7-Role-Cientista": {
+      "RoleName": "Ares7-Role-Cientista",
+      "Description": "Role assumida por Cientistas via SSO",
+      "MaxSessionDuration": 28800,
+      "trust_policy": {
+        "Version": "2012-10-17",
+        "Statement": [
+          {
+            "Effect": "Allow",
+            "Principal": {
+              "Federated": "arn:aws:iam::ACCOUNT_ID:saml-provider/Ares7-IdP"
+            },
+            "Action": "sts:AssumeRoleWithSAML",
+            "Condition": {
+              "StringEquals": {
+                "SAML:aud": "https://signin.aws.amazon.com/saml"
+              },
+              "Bool": {
+                "aws:MultiFactorAuthPresent": "true"
+              }
+            }
+          }
+        ]
+      },
+      "policies_to_attach": [
+        "arn:aws:iam::ACCOUNT_ID:policy/ARES7-Cientista-ResearchAccess"
+      ],
+      "session_tags_required": {
+        "perfil": "Cientista",
+        "device-compliance": "true"
+      }
+    },
+
+    "Ares7-Role-Visitante": {
+      "RoleName": "Ares7-Role-Visitante",
+      "Description": "Role assumida por Visitantes via AssumeRole temporário (máx. 8h = 28800s)",
+      "MaxSessionDuration": 28800,
+      "trust_policy": {
+        "Version": "2012-10-17",
+        "Statement": [
+          {
+            "Sid": "TrustComandanteToGrantVisitor",
+            "_descricao": "Somente o Comandante (via sua Role) pode conceder acesso de Visitante",
+            "Effect": "Allow",
+            "Principal": {
+              "AWS": "arn:aws:iam::ACCOUNT_ID:role/Ares7-Role-Comandante"
+            },
+            "Action": "sts:AssumeRole",
+            "Condition": {
+              "Bool": {
+                "aws:MultiFactorAuthPresent": "true"
+              },
+              "StringEquals": {
+                "sts:TransitiveTrustGrantingPrincipalTag/perfil": "Comandante"
+              }
+            }
+          }
+        ]
+      },
+      "policies_to_attach": [
+        "arn:aws:iam::ACCOUNT_ID:policy/ARES7-Visitante-ReadOnlyRestricted"
+      ],
+      "session_tags_required": {
+        "perfil": "Visitante",
+        "device-compliance": "true",
+        "device-managed": "true"
+      }
+    },
+
+    "Ares7-Role-RoboManutencao": {
+      "RoleName": "Ares7-Role-RoboManutencao",
+      "Description": "Role para Robôs de Manutenção (identidade não-humana). Certificado mTLS via IAM Roles Anywhere.",
+      "MaxSessionDuration": 3600,
+      "_nota": "Robôs usam IAM Roles Anywhere com certificados X.509 emitidos pela PKI interna da Ares-7",
+      "trust_policy": {
+        "Version": "2012-10-17",
+        "Statement": [
+          {
+            "Effect": "Allow",
+            "Principal": {
+              "Service": "rolesanywhere.amazonaws.com"
+            },
+            "Action": [
+              "sts:AssumeRole",
+              "sts:TagSession",
+              "sts:SetSourceIdentity"
+            ],
+            "Condition": {
+              "StringEquals": {
+                "aws:SourceAccount": "ACCOUNT_ID"
+              },
+              "ArnEquals": {
+                "aws:SourceArn": "arn:aws:rolesanywhere:us-east-1:ACCOUNT_ID:trust-anchor/ares7-robot-trust-anchor"
+              }
+            }
+          }
+        ]
+      },
+      "inline_policy": {
+        "Version": "2012-10-17",
+        "Statement": [
+          {
+            "Sid": "RoboReadOnlyEnergy",
+            "Effect": "Allow",
+            "Action": ["s3:GetObject", "s3:ListBucket"],
+            "Resource": [
+              "arn:aws:s3:::ares7-energy-core-data",
+              "arn:aws:s3:::ares7-energy-core-data/telemetry/*"
+            ]
+          },
+          {
+            "Sid": "RoboReadOnlyLifeSupport",
+            "Effect": "Allow",
+            "Action": ["s3:GetObject", "s3:ListBucket"],
+            "Resource": [
+              "arn:aws:s3:::ares7-life-support-data",
+              "arn:aws:s3:::ares7-life-support-data/sensors/*"
+            ]
+          },
+          {
+            "Sid": "RoboReadOnlyLogistics",
+            "Effect": "Allow",
+            "Action": ["s3:GetObject", "s3:ListBucket"],
+            "Resource": [
+              "arn:aws:s3:::ares7-logistics-bay-data",
+              "arn:aws:s3:::ares7-logistics-bay-data/spare-parts/*"
+            ]
+          },
+          {
+            "Sid": "DenyAllWriteRobo",
+            "_descricao": "Robô NUNCA escreve em nada",
+            "Effect": "Deny",
+            "Action": [
+              "s3:PutObject",
+              "s3:DeleteObject",
+              "s3:PutObjectAcl",
+              "ssm:PutParameter",
+              "iam:*",
+              "ec2:*"
+            ],
+            "Resource": "*"
+          }
+        ]
+      }
+    }
+  },
+
+  "scp_service_control_policy": {
+    "_descricao": "SCP aplicada a nível de Organização AWS. Ninguém — nem root — escapa dessas regras.",
+    "_nota": "SCPs são aplicadas via AWS Organizations. Criam um 'teto' de permissões que nenhuma policy pode ultrapassar.",
+
+    "SCP-Ares7-OrgPolicy": {
+      "PolicyName": "SCP-Ares7-OrgPolicy",
+      "Description": "Service Control Policy da Organização Ares-7 — limites absolutos de segurança",
+      "policy": {
+        "Version": "2012-10-17",
+        "Statement": [
+          {
+            "Sid": "SCPDenyLeavingOrganization",
+            "_descricao": "Ninguém pode desligar a conta da Organização",
+            "Effect": "Deny",
+            "Action": [
+              "organizations:LeaveOrganization"
+            ],
+            "Resource": "*"
+          },
+          {
+            "Sid": "SCPDenyNonApprovedRegions",
+            "_descricao": "Recursos só podem ser criados na região us-east-1 (data center principal da Ares-7)",
+            "Effect": "Deny",
+            "NotAction": [
+              "iam:*",
+              "organizations:*",
+              "support:*",
+              "sts:*",
+              "cloudfront:*",
+              "route53:*",
+              "waf:*"
+            ],
+            "Resource": "*",
+            "Condition": {
+              "StringNotEquals": {
+                "aws:RequestedRegion": ["us-east-1"]
+              }
+            }
+          },
+          {
+            "Sid": "SCPDenyDisableCloudTrail",
+            "_descricao": "CloudTrail (auditoria) não pode ser desabilitado por ninguém",
+            "Effect": "Deny",
+            "Action": [
+              "cloudtrail:StopLogging",
+              "cloudtrail:DeleteTrail",
+              "cloudtrail:UpdateTrail",
+              "cloudtrail:PutEventSelectors"
+            ],
+            "Resource": "*"
+          },
+          {
+            "Sid": "SCPDenyDisableGuardDuty",
+            "_descricao": "GuardDuty (detecção de ameaças = SIEM) não pode ser desabilitado",
+            "Effect": "Deny",
+            "Action": [
+              "guardduty:DeleteDetector",
+              "guardduty:DisassociateFromMasterAccount",
+              "guardduty:StopMonitoringMembers",
+              "guardduty:UpdateDetector"
+            ],
+            "Resource": "*"
+          },
+          {
+            "Sid": "SCPDenyDeleteAres7Buckets",
+            "_descricao": "Os buckets dos módulos críticos não podem ser deletados por ninguém",
+            "Effect": "Deny",
+            "Action": [
+              "s3:DeleteBucket",
+              "s3:DeleteBucketPolicy"
+            ],
+            "Resource": [
+              "arn:aws:s3:::ares7-energy-core-data",
+              "arn:aws:s3:::ares7-life-support-data",
+              "arn:aws:s3:::ares7-access-hub-data"
+            ]
+          },
+          {
+            "Sid": "SCPRequireEncryptionOnBuckets",
+            "_descricao": "Buckets da Ares-7 sempre devem ter criptografia — ninguém pode desativar",
+            "Effect": "Deny",
+            "Action": [
+              "s3:PutEncryptionConfiguration"
+            ],
+            "Resource": "arn:aws:s3:::ares7-*",
+            "Condition": {
+              "StringEquals": {
+                "s3:x-amz-server-side-encryption": "AES256"
+              }
+            }
+          }
+        ]
+      }
+    }
+  }
+}

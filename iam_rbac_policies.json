@@ -1,0 +1,491 @@
+{
+  "_comentario": "=================================================================",
+  "_titulo":     "ARES-7 | IAM RBAC Policies — GS2026.1 | FIAP Engenharia da Computação",
+  "_arquitetura": "Zero Trust — Never Trust, Always Verify",
+  "_modulos": [
+    "energy-core   → VLAN 10 → S3 bucket: ares7-energy-core-data",
+    "life-support  → VLAN 20 → S3 bucket: ares7-life-support-data",
+    "commlink      → VLAN 30 → S3 bucket: ares7-commlink-data",
+    "research-lab  → VLAN 40 → S3 bucket: ares7-research-lab-data",
+    "access-hub    → VLAN 50 → S3 bucket: ares7-access-hub-data",
+    "logistics-bay → VLAN 60 → S3 bucket: ares7-logistics-bay-data"
+  ],
+  "_perfis": ["Comandante", "Engenheiro", "Cientista", "Visitante"],
+  "=================================================================": "",
+
+  "policies": {
+
+    "ARES7-Comandante-FullAccess": {
+      "_descricao": "Comandante: acesso total a TODOS os módulos. Máxima autoridade operacional.",
+      "_perfil": "Comandante",
+      "_nivel_confianca": "L5 — Máximo",
+      "Version": "2012-10-17",
+      "Statement": [
+        {
+          "Sid": "ComandanteFullS3AllModules",
+          "Effect": "Allow",
+          "Action": [
+            "s3:GetObject",
+            "s3:PutObject",
+            "s3:DeleteObject",
+            "s3:ListBucket",
+            "s3:GetBucketAcl",
+            "s3:PutBucketPolicy"
+          ],
+          "Resource": [
+            "arn:aws:s3:::ares7-energy-core-data",
+            "arn:aws:s3:::ares7-energy-core-data/*",
+            "arn:aws:s3:::ares7-life-support-data",
+            "arn:aws:s3:::ares7-life-support-data/*",
+            "arn:aws:s3:::ares7-commlink-data",
+            "arn:aws:s3:::ares7-commlink-data/*",
+            "arn:aws:s3:::ares7-research-lab-data",
+            "arn:aws:s3:::ares7-research-lab-data/*",
+            "arn:aws:s3:::ares7-access-hub-data",
+            "arn:aws:s3:::ares7-access-hub-data/*",
+            "arn:aws:s3:::ares7-logistics-bay-data",
+            "arn:aws:s3:::ares7-logistics-bay-data/*"
+          ],
+          "Condition": {
+            "Bool": {
+              "aws:MultiFactorAuthPresent": "true"
+            },
+            "NumericLessThan": {
+              "aws:MultiFactorAuthAge": "3600"
+            }
+          }
+        },
+        {
+          "Sid": "ComandanteIAMReadOnly",
+          "_descricao": "Comandante pode ver e gerenciar IAM (Access Hub = controle de acesso)",
+          "Effect": "Allow",
+          "Action": [
+            "iam:ListUsers",
+            "iam:ListGroups",
+            "iam:ListRoles",
+            "iam:ListPolicies",
+            "iam:ListAttachedUserPolicies",
+            "iam:ListAttachedGroupPolicies",
+            "iam:GetPolicy",
+            "iam:GetPolicyVersion",
+            "iam:GetUser",
+            "iam:GetGroup",
+            "iam:GetRole",
+            "iam:CreateGroup",
+            "iam:AddUserToGroup",
+            "iam:RemoveUserFromGroup",
+            "iam:AttachGroupPolicy",
+            "iam:DetachGroupPolicy"
+          ],
+          "Resource": "*",
+          "Condition": {
+            "Bool": {
+              "aws:MultiFactorAuthPresent": "true"
+            }
+          }
+        },
+        {
+          "Sid": "ComandanteSSMAllModules",
+          "_descricao": "Comandante acessa todos os parâmetros de configuração dos módulos (SSM Parameter Store)",
+          "Effect": "Allow",
+          "Action": [
+            "ssm:GetParameter",
+            "ssm:GetParameters",
+            "ssm:GetParametersByPath",
+            "ssm:PutParameter",
+            "ssm:DeleteParameter",
+            "ssm:DescribeParameters"
+          ],
+          "Resource": [
+            "arn:aws:ssm:*:*:parameter/ares7/*"
+          ],
+          "Condition": {
+            "Bool": {
+              "aws:MultiFactorAuthPresent": "true"
+            }
+          }
+        },
+        {
+          "Sid": "ComandanteSNSAllAlerts",
+          "_descricao": "Comandante recebe e gerencia todos os alertas (SNS Topics)",
+          "Effect": "Allow",
+          "Action": [
+            "sns:Publish",
+            "sns:Subscribe",
+            "sns:ListTopics",
+            "sns:GetTopicAttributes"
+          ],
+          "Resource": [
+            "arn:aws:sns:*:*:ares7-*"
+          ],
+          "Condition": {
+            "Bool": {
+              "aws:MultiFactorAuthPresent": "true"
+            }
+          }
+        },
+        {
+          "Sid": "DenyAllWithoutMFA",
+          "_descricao": "BLOQUEIO EXPLÍCITO: sem MFA = sem acesso a absolutamente nada",
+          "Effect": "Deny",
+          "Action": "*",
+          "Resource": "*",
+          "Condition": {
+            "BoolIfExists": {
+              "aws:MultiFactorAuthPresent": "false"
+            }
+          }
+        }
+      ]
+    },
+
+    "ARES7-Engenheiro-ModuleAccess": {
+      "_descricao": "Engenheiro: acesso completo ao Energy Core + Life Support. Leitura nos demais operacionais.",
+      "_perfil": "Engenheiro",
+      "_nivel_confianca": "L4 — Alto",
+      "Version": "2012-10-17",
+      "Statement": [
+        {
+          "Sid": "EngenheiroFullEnergyCore",
+          "_descricao": "Acesso total ao Energy Core (leitura, escrita, listagem)",
+          "Effect": "Allow",
+          "Action": [
+            "s3:GetObject",
+            "s3:PutObject",
+            "s3:DeleteObject",
+            "s3:ListBucket"
+          ],
+          "Resource": [
+            "arn:aws:s3:::ares7-energy-core-data",
+            "arn:aws:s3:::ares7-energy-core-data/*"
+          ],
+          "Condition": {
+            "Bool": {
+              "aws:MultiFactorAuthPresent": "true"
+            },
+            "NumericLessThan": {
+              "aws:MultiFactorAuthAge": "3600"
+            }
+          }
+        },
+        {
+          "Sid": "EngenheiroFullLifeSupport",
+          "_descricao": "Acesso total ao Life Support (módulo crítico de sobrevivência)",
+          "Effect": "Allow",
+          "Action": [
+            "s3:GetObject",
+            "s3:PutObject",
+            "s3:DeleteObject",
+            "s3:ListBucket"
+          ],
+          "Resource": [
+            "arn:aws:s3:::ares7-life-support-data",
+            "arn:aws:s3:::ares7-life-support-data/*"
+          ],
+          "Condition": {
+            "Bool": {
+              "aws:MultiFactorAuthPresent": "true"
+            },
+            "NumericLessThan": {
+              "aws:MultiFactorAuthAge": "3600"
+            }
+          }
+        },
+        {
+          "Sid": "EngenheiroReadOnlyLogistics",
+          "_descricao": "Leitura no Logistics Bay (verificar suprimentos de manutenção)",
+          "Effect": "Allow",
+          "Action": [
+            "s3:GetObject",
+            "s3:ListBucket"
+          ],
+          "Resource": [
+            "arn:aws:s3:::ares7-logistics-bay-data",
+            "arn:aws:s3:::ares7-logistics-bay-data/*"
+          ],
+          "Condition": {
+            "Bool": {
+              "aws:MultiFactorAuthPresent": "true"
+            }
+          }
+        },
+        {
+          "Sid": "EngenheiroSSMEnergyLifeSupport",
+          "_descricao": "Engenheiro acessa parâmetros de configuração de energia e life support",
+          "Effect": "Allow",
+          "Action": [
+            "ssm:GetParameter",
+            "ssm:GetParameters",
+            "ssm:GetParametersByPath",
+            "ssm:PutParameter"
+          ],
+          "Resource": [
+            "arn:aws:ssm:*:*:parameter/ares7/energy-core/*",
+            "arn:aws:ssm:*:*:parameter/ares7/life-support/*"
+          ],
+          "Condition": {
+            "Bool": {
+              "aws:MultiFactorAuthPresent": "true"
+            }
+          }
+        },
+        {
+          "Sid": "EngenheiroSNSAlerts",
+          "_descricao": "Engenheiro recebe alertas dos seus módulos",
+          "Effect": "Allow",
+          "Action": [
+            "sns:Subscribe",
+            "sns:ListTopics"
+          ],
+          "Resource": [
+            "arn:aws:sns:*:*:ares7-energy-core-*",
+            "arn:aws:sns:*:*:ares7-life-support-*"
+          ],
+          "Condition": {
+            "Bool": {
+              "aws:MultiFactorAuthPresent": "true"
+            }
+          }
+        },
+        {
+          "Sid": "DenyEngenheiroBlockedModules",
+          "_descricao": "BLOQUEIO: Engenheiro NÃO acessa CommLink, Research Lab e Access Hub",
+          "Effect": "Deny",
+          "Action": "*",
+          "Resource": [
+            "arn:aws:s3:::ares7-commlink-data",
+            "arn:aws:s3:::ares7-commlink-data/*",
+            "arn:aws:s3:::ares7-research-lab-data",
+            "arn:aws:s3:::ares7-research-lab-data/*",
+            "arn:aws:s3:::ares7-access-hub-data",
+            "arn:aws:s3:::ares7-access-hub-data/*"
+          ]
+        },
+        {
+          "Sid": "DenyAllWithoutMFA",
+          "Effect": "Deny",
+          "Action": "*",
+          "Resource": "*",
+          "Condition": {
+            "BoolIfExists": {
+              "aws:MultiFactorAuthPresent": "false"
+            }
+          }
+        }
+      ]
+    },
+
+    "ARES7-Cientista-ResearchAccess": {
+      "_descricao": "Cientista: acesso completo ao Research Lab. Leitura em CommLink e Logistics Bay.",
+      "_perfil": "Cientista",
+      "_nivel_confianca": "L3 — Médio",
+      "Version": "2012-10-17",
+      "Statement": [
+        {
+          "Sid": "CientistaFullResearchLab",
+          "_descricao": "Acesso total ao Research Lab — core da função do Cientista",
+          "Effect": "Allow",
+          "Action": [
+            "s3:GetObject",
+            "s3:PutObject",
+            "s3:DeleteObject",
+            "s3:ListBucket",
+            "s3:GetObjectTagging",
+            "s3:PutObjectTagging"
+          ],
+          "Resource": [
+            "arn:aws:s3:::ares7-research-lab-data",
+            "arn:aws:s3:::ares7-research-lab-data/*"
+          ],
+          "Condition": {
+            "Bool": {
+              "aws:MultiFactorAuthPresent": "true"
+            },
+            "NumericLessThan": {
+              "aws:MultiFactorAuthAge": "7200"
+            }
+          }
+        },
+        {
+          "Sid": "CientistaReadOnlyCommLink",
+          "_descricao": "Cientista vê status de transmissão de dados para a Terra",
+          "Effect": "Allow",
+          "Action": [
+            "s3:GetObject",
+            "s3:ListBucket"
+          ],
+          "Resource": [
+            "arn:aws:s3:::ares7-commlink-data",
+            "arn:aws:s3:::ares7-commlink-data/status/*",
+            "arn:aws:s3:::ares7-commlink-data/transmissions/public/*"
+          ],
+          "Condition": {
+            "Bool": {
+              "aws:MultiFactorAuthPresent": "true"
+            }
+          }
+        },
+        {
+          "Sid": "CientistaReadOnlyLogistics",
+          "_descricao": "Cientista verifica suprimentos de laboratório no Logistics Bay",
+          "Effect": "Allow",
+          "Action": [
+            "s3:GetObject",
+            "s3:ListBucket"
+          ],
+          "Resource": [
+            "arn:aws:s3:::ares7-logistics-bay-data",
+            "arn:aws:s3:::ares7-logistics-bay-data/lab-supplies/*"
+          ],
+          "Condition": {
+            "Bool": {
+              "aws:MultiFactorAuthPresent": "true"
+            }
+          }
+        },
+        {
+          "Sid": "CientistaSSMResearchLab",
+          "_descricao": "Cientista acessa parâmetros de configuração do Research Lab",
+          "Effect": "Allow",
+          "Action": [
+            "ssm:GetParameter",
+            "ssm:GetParameters",
+            "ssm:GetParametersByPath"
+          ],
+          "Resource": [
+            "arn:aws:ssm:*:*:parameter/ares7/research-lab/*"
+          ],
+          "Condition": {
+            "Bool": {
+              "aws:MultiFactorAuthPresent": "true"
+            }
+          }
+        },
+        {
+          "Sid": "DenyLargeDownloadWithoutApproval",
+          "_descricao": "BLOQUEIO: Download de objetos grandes (>1GB) requer tag de aprovação",
+          "Effect": "Deny",
+          "Action": "s3:GetObject",
+          "Resource": "arn:aws:s3:::ares7-research-lab-data/*",
+          "Condition": {
+            "StringNotEquals": {
+              "s3:ExistingObjectTag/comandante-approved": "true"
+            },
+            "NumericGreaterThan": {
+              "s3:objectsize": "1073741824"
+            }
+          }
+        },
+        {
+          "Sid": "DenyAllCriticalModules",
+          "_descricao": "BLOQUEIO ABSOLUTO: Cientista nunca acessa módulos críticos de infraestrutura",
+          "Effect": "Deny",
+          "Action": "*",
+          "Resource": [
+            "arn:aws:s3:::ares7-energy-core-data",
+            "arn:aws:s3:::ares7-energy-core-data/*",
+            "arn:aws:s3:::ares7-life-support-data",
+            "arn:aws:s3:::ares7-life-support-data/*",
+            "arn:aws:s3:::ares7-access-hub-data",
+            "arn:aws:s3:::ares7-access-hub-data/*"
+          ]
+        },
+        {
+          "Sid": "DenyAllWithoutMFA",
+          "Effect": "Deny",
+          "Action": "*",
+          "Resource": "*",
+          "Condition": {
+            "BoolIfExists": {
+              "aws:MultiFactorAuthPresent": "false"
+            }
+          }
+        }
+      ]
+    },
+
+    "ARES7-Visitante-ReadOnlyRestricted": {
+      "_descricao": "Visitante: acesso mínimo, somente leitura no Research Lab (dados públicos). Sessão de até 8h.",
+      "_perfil": "Visitante",
+      "_nivel_confianca": "L1 — Baixo (monitoramento intensivo)",
+      "Version": "2012-10-17",
+      "Statement": [
+        {
+          "Sid": "VisitanteReadOnlyPublicResearch",
+          "_descricao": "Visitante acessa APENAS dados públicos autorizados do Research Lab",
+          "Effect": "Allow",
+          "Action": [
+            "s3:GetObject",
+            "s3:ListBucket"
+          ],
+          "Resource": [
+            "arn:aws:s3:::ares7-research-lab-data",
+            "arn:aws:s3:::ares7-research-lab-data/public/*",
+            "arn:aws:s3:::ares7-research-lab-data/authorized-visitor/*"
+          ],
+          "Condition": {
+            "Bool": {
+              "aws:MultiFactorAuthPresent": "true"
+            },
+            "NumericLessThan": {
+              "aws:MultiFactorAuthAge": "28800"
+            },
+            "StringEquals": {
+              "aws:RequestedRegion": "us-east-1",
+              "s3:ExistingObjectTag/visitor-access": "allowed"
+            }
+          }
+        },
+        {
+          "Sid": "DenyAllOtherModulesVisitante",
+          "_descricao": "BLOQUEIO ABSOLUTO: Visitante nunca acessa módulos críticos ou operacionais",
+          "Effect": "Deny",
+          "Action": "*",
+          "Resource": [
+            "arn:aws:s3:::ares7-energy-core-data",
+            "arn:aws:s3:::ares7-energy-core-data/*",
+            "arn:aws:s3:::ares7-life-support-data",
+            "arn:aws:s3:::ares7-life-support-data/*",
+            "arn:aws:s3:::ares7-commlink-data",
+            "arn:aws:s3:::ares7-commlink-data/*",
+            "arn:aws:s3:::ares7-access-hub-data",
+            "arn:aws:s3:::ares7-access-hub-data/*",
+            "arn:aws:s3:::ares7-logistics-bay-data",
+            "arn:aws:s3:::ares7-logistics-bay-data/*"
+          ]
+        },
+        {
+          "Sid": "DenyWriteOperationsVisitante",
+          "_descricao": "BLOQUEIO: Visitante nunca escreve, deleta ou modifica NADA",
+          "Effect": "Deny",
+          "Action": [
+            "s3:PutObject",
+            "s3:DeleteObject",
+            "s3:PutObjectAcl",
+            "s3:PutBucketPolicy",
+            "s3:DeleteBucket",
+            "iam:*",
+            "ec2:*",
+            "rds:*",
+            "lambda:*",
+            "cloudformation:*",
+            "ssm:PutParameter",
+            "ssm:DeleteParameter"
+          ],
+          "Resource": "*"
+        },
+        {
+          "Sid": "DenyAllWithoutMFA",
+          "Effect": "Deny",
+          "Action": "*",
+          "Resource": "*",
+          "Condition": {
+            "BoolIfExists": {
+              "aws:MultiFactorAuthPresent": "false"
+            }
+          }
+        }
+      ]
+    }
+  }
+}
